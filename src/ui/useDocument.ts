@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { DocumentSync, type SyncOptions } from '../sync/DocumentSync';
+import { DocumentSync, type SyncNotice as PackageNotice, type SyncOptions } from 'drive-doc-sync';
+import { planModel, type PlanNotice } from '../domain/document';
+import type { PlanDoc } from '../domain/schema';
 
-export type { SaveState, SyncNotice } from '../sync/DocumentSync';
+export type { SaveState } from 'drive-doc-sync';
+export type SyncNotice = PackageNotice<PlanNotice>;
 
 /**
  * The open plan document (NF-4), backed by a DocumentSync for `options.storage`. This hook only
@@ -9,10 +12,10 @@ export type { SaveState, SyncNotice } from '../sync/DocumentSync';
  * devices' changes when it comes back, retry when the network returns, and ask before closing
  * the tab while a change isn't saved yet.
  */
-export function useDocument(options: SyncOptions) {
+export function useDocument(options: Omit<SyncOptions<PlanDoc, PlanNotice>, 'model'>) {
   // One sync per storage (a new account means a new App); the other options are read once.
   // oxlint-disable-next-line react-hooks/exhaustive-deps
-  const sync = useMemo(() => new DocumentSync(options), [options.storage]);
+  const sync = useMemo(() => new DocumentSync({ ...options, model: planModel }), [options.storage]);
   const snapshot = useSyncExternalStore(sync.subscribe, sync.getSnapshot);
   const persistent = options.storage.kind === 'drive';
 

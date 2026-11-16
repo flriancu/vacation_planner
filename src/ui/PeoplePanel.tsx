@@ -1,6 +1,6 @@
 import { useI18n, type MessageKey } from '../i18n';
 import type { Follow } from '../domain/schema';
-import type { FollowedState } from '../sync/Followed';
+import type { FollowedState } from 'drive-doc-sync';
 import { MAX_PEOPLE } from './Calendar';
 import type { PeopleNote } from './usePeople';
 

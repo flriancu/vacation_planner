@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { displayName } from '../domain/text';
 import { useI18n, type MessageKey } from '../i18n';
-import { isRetryable, needsSignIn } from '../storage/Storage';
-import type { SharedWith, Sharing } from '../storage/Sharing';
+import { isRetryable, needsSignIn, type SharedWith, type Sharing } from 'drive-doc-sync';
 import { Dialog } from './Dialog';
 
 /** Longest email address there can be (RFC 5321). */

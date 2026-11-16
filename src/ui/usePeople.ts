@@ -6,8 +6,7 @@ import { followed, isFileId, leaveDays, movedOrder, offTogether, ownPerson } fro
 import { addRecord, type Follow, type PlanDoc, type RecordContext } from '../domain/schema';
 import { displayName } from '../domain/text';
 import { useI18n, type MessageKey } from '../i18n';
-import type { Storage } from '../storage/Storage';
-import type { FollowedState } from '../sync/Followed';
+import type { FollowedState, Storage } from 'drive-doc-sync';
 import { MAX_PEOPLE, type OtherPerson } from './Calendar';
 import { errorMessage } from './errors';
 import type { PersonRow } from './PeoplePanel';
@@ -22,7 +21,7 @@ export interface PeopleNote {
 
 interface Options {
   doc: PlanDoc;
-  storage: Storage;
+  storage: Storage<PlanDoc>;
   update: (change: (doc: PlanDoc) => PlanDoc) => void;
   recordContext: (doc: PlanDoc) => RecordContext;
   /** My plan's file: never followed, even when a copy of someone's plan names it. */
@@ -59,7 +58,7 @@ export function usePeople({ doc, storage, update, recordContext, ownFileId, mySu
   const picking = useRef(false);
 
   const people = useMemo<PersonRow[]>(() => {
-    const byId = new Map(plans.map((p) => [p.calendarId, p]));
+    const byId = new Map(plans.map((p) => [p.fileId, p]));
     return follows.map((follow) => {
       const plan = byId.get(follow.driveFileId);
       const theirs = plan?.doc;
@@ -86,7 +85,7 @@ export function usePeople({ doc, storage, update, recordContext, ownFileId, mySu
 
   const { others, together, waiting } = useMemo(() => {
     const view = viewRange(year);
-    const byId = new Map(plans.map((p) => [p.calendarId, p]));
+    const byId = new Map(plans.map((p) => [p.fileId, p]));
     // A copy of my own plan is not drawn and takes no line.
     const rows = people.filter((p) => drawn.includes(p.follow) && p.state !== 'own');
     const readable = (p: PersonRow) => p.state === 'ready' || p.state === 'stale';

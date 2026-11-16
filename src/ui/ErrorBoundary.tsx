@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react';
-import { forgetSavedCopies } from '../sync/Replica';
+import { forgetSavedCopies } from 'drive-doc-sync';
+import { SESSION_KEY, STORAGE_PREFIX } from '../config';
 
 /**
  * Signs out as Root does, without React: forgets this tab's Google session, the account hint
@@ -7,12 +8,12 @@ import { forgetSavedCopies } from '../sync/Replica';
  */
 function signOut() {
   try {
-    sessionStorage.removeItem('vacation-planner.session');
+    sessionStorage.removeItem(SESSION_KEY);
     localStorage.removeItem('vacation-planner.account');
   } catch {
     // nothing kept
   }
-  forgetSavedCopies();
+  forgetSavedCopies(STORAGE_PREFIX);
   location.reload();
 }
 

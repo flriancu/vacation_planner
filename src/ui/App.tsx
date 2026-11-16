@@ -5,14 +5,19 @@ import { yearOf, type ISODate } from '../domain/dates';
 import { deleteRecord, restoreRecord, updateRecord } from '../domain/edit';
 import { FIRST_YEAR, LAST_YEAR } from '../domain/holidays';
 import { ownPerson } from '../domain/people';
+import type { PlanNotice } from '../domain/document';
 import { addRecord, live, newPlanDoc, STATUS_RANK, type Block, type PlanDoc, type RecordContext } from '../domain/schema';
-import { AuthExpiredError } from '../google/auth';
-import { PlanFileGoneError } from '../google/drive';
+import {
+  AuthExpiredError,
+  canShare,
+  DocumentMissingError,
+  DocumentRemovedError,
+  FileGoneError,
+  type DocumentSync,
+  type ReplicaStore,
+  type Storage,
+} from 'drive-doc-sync';
 import { I18nProvider, useI18n, type Lang, type MessageKey } from '../i18n';
-import { canShare } from '../storage/Sharing';
-import type { Storage } from '../storage/Storage';
-import { PlanMissingError, PlanRemovedError, type DocumentSync } from '../sync/DocumentSync';
-import type { ReplicaStore } from '../sync/Replica';
 import type { Account } from './account';
 import { BlockEditor, type Draft, type EditorTarget } from './BlockEditor';
 import { Calendar } from './Calendar';
@@ -32,6 +37,8 @@ import { Tooltips } from './Tooltips';
 import { UndoToast, type UndoOffer } from './UndoToast';
 import { useHideOnScroll, useWidthClass } from './useLayout';
 import { useDocument, type SaveState, type SyncNotice } from './useDocument';
+
+type PlanSync = DocumentSync<PlanDoc, PlanNotice>;
 import { localToday, useToday } from './useToday';
 import './app.css';
 
@@ -70,10 +77,10 @@ function rememberLang(lang: Lang) {
 }
 
 interface AppProps {
-  storage: Storage;
+  storage: Storage<PlanDoc>;
   account: Account;
-  /** Signed in: this device's copy of the plan (sync/Replica.ts). */
-  replica?: ReplicaStore;
+  /** Signed in: this device's copy of the plan (drive-doc-sync's LocalReplica). */
+  replica?: ReplicaStore<PlanDoc>;
   /** Signed in: the demo plan made just before, to add to mine once. */
   carry?: () => PlanDoc | null;
 }
@@ -143,7 +150,7 @@ function LoadingState() {
 }
 
 /** Why the plan couldn't be opened, in words, and what can be done about it: always a way on. */
-function LoadError({ error, account, sync }: { error: unknown; account: Account; sync: DocumentSync }) {
+function LoadError({ error, account, sync }: { error: unknown; account: Account; sync: PlanSync }) {
   const { t } = useI18n();
   const [reason, setReason] = useState<string | null>(null);
   const reconnect = async () => {
@@ -173,21 +180,21 @@ function LoadError({ error, account, sync }: { error: unknown; account: Account;
             {t('load.retry')}
           </button>
         )}
-        {error instanceof PlanMissingError && (
+        {error instanceof DocumentMissingError && (
           <button type="button" onClick={() => void sync.open('restore')}>
             {t('load.restore')}
           </button>
         )}
-        {(error instanceof PlanRemovedError ||
-          error instanceof PlanMissingError ||
-          (error instanceof PlanFileGoneError && error.reason === 'trashed')) && (
+        {(error instanceof DocumentRemovedError ||
+          error instanceof DocumentMissingError ||
+          (error instanceof FileGoneError && error.reason === 'trashed')) && (
           <button type="button" onClick={() => void sync.open('new')}>
             {t('load.startNew')}
           </button>
         )}
-        {(error instanceof PlanRemovedError ||
-          error instanceof PlanMissingError ||
-          (error instanceof PlanFileGoneError && error.reason === 'trashed')) && <p className="load-note">{t('load.startNewNote')}</p>}
+        {(error instanceof DocumentRemovedError ||
+          error instanceof DocumentMissingError ||
+          (error instanceof FileGoneError && error.reason === 'trashed')) && <p className="load-note">{t('load.startNewNote')}</p>}
         {account.kind === 'google' && (
           <button type="button" onClick={() => account.signOut()}>
             {t('auth.signOut')}
@@ -204,8 +211,8 @@ function LoadError({ error, account, sync }: { error: unknown; account: Account;
 
 interface PlannerProps {
   doc: PlanDoc;
-  sync: DocumentSync;
-  storage: Storage;
+  sync: PlanSync;
+  storage: Storage<PlanDoc>;
   saveState: SaveState;
   saveError: unknown;
   notices: readonly SyncNotice[];
@@ -404,7 +411,7 @@ function Planner({ doc, sync, storage, saveState, saveError, notices, account }:
     storage,
     update,
     recordContext,
-    ownFileId: sync.calendar,
+    ownFileId: sync.file,
     ...(account.kind === 'google' && { mySub: account.sub, pick: account.pickSharedPlan, reconnect: account.reconnect }),
     personId,
     year,
@@ -498,7 +505,7 @@ function Planner({ doc, sync, storage, saveState, saveError, notices, account }:
       {dataDialog?.kind === 'share' && canShare(storage) && (
         <ShareDialog
           sharing={storage}
-          calendarId={sync.calendar}
+          calendarId={sync.file}
           {...(account.kind === 'google' && { myEmail: account.email, onSignIn: () => void account.reconnect() })}
           onClose={() => setDataDialog(null)}
         />

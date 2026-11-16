@@ -29,6 +29,7 @@
   },
   "dependencies": {
     "@daypicker/react": "^10.0.2",
+    "drive-doc-sync": "github:flriancu/drive-doc-sync#semver:^0.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }

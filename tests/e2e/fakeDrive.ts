@@ -103,7 +103,9 @@ export class FakeDrive {
         : json({ version: String(file.version), trashed: !!file.trashed });
     }
     if (url.pathname === '/upload/drive/v3/files' && req.method() === 'POST') {
-      const parts = req.postData()!.split(/--vp-[^\r\n]*/);
+      // Split on the boundary the request declares, as Drive does.
+      const boundary = /boundary=([^;]+)/.exec(req.headers()['content-type'] ?? '')![1]!;
+      const parts = req.postData()!.split(`--${boundary}`);
       const content: unknown = JSON.parse(parts[2]!.split('\r\n\r\n')[1]!.trim());
       const fid = `f${this.nextId++}`;
       this.files.set(fid, { content, version: 1 });

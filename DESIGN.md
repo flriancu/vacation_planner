@@ -47,20 +47,8 @@ src/
     absorb.ts        another version of my plan, even one with other ids, into mine (duplicates, this device's copy, the demo)
     people.ts        followed plans in order, each once, never mine; moving one; a person's leave per day; days everyone is off   (PPL-4)
     blocks.ts        blockStats: a block's cost and the whole break it belongs to (CAL-7)
-  storage/
-    Storage.ts       interface (§4.1), and what a storage error may say about itself (retryable, needs sign-in)
-    DriveStorage.ts
-    MemoryStorage.ts signed-out demo, sync unit tests
-  sync/              no React, no DOM (§4.5)
-    DocumentSync.ts  open, auto-save, merge on conflict, retry, refresh, close
-    Replica.ts       this device's copy of the plan (localStorage)
-    retry.ts         backoff delays
-    Followed.ts      the plans I follow, read-only, each loaded on its own; why one isn't readable; retries   (PPL-3)
-  google/
-    auth.ts          GIS token client, incremental scopes, reconnect
-    drive.ts         find / create / read / write the plan file
-    calendar.ts      event upsert / delete   (IO-3)
-    picker.ts        Google's file picker, to follow a plan shared with me   (PPL-3)
+    document.ts      planModel: the plan as drive-doc-sync sees it (read, write, merge, owner, counts, notices)
+  config.ts          Google ids, and the plan file's name and Drive property (§4.2)
   i18n/              ro.ts, en.ts, index.ts (useT hook)
   ui/                App, Calendar (+ calendarModel.ts: pure layout helpers), BlockEditor,
                      Legend, useDocument (connects DocumentSync to React and page events),
@@ -72,6 +60,13 @@ tests/
   unit/              Vitest, includes the §7 acceptance cases
   e2e/               Playwright
 ```
+
+Sign-in, Drive, the Picker, the `Storage` interface with its Drive and in-memory storages,
+document sync, this device's copy and followed plans live in the
+[drive-doc-sync](https://github.com/flriancu/drive-doc-sync) package, shared with other apps:
+`google/` (auth, drive, picker), `storage/` (Storage §4.1, DriveStorage §4.2, MemoryStorage
+§4.4), `sync/` (DocumentSync §4.5, Replica, Followed, retry). The plan reaches it only through
+`domain/document.ts`. Google Calendar push (IO-3) is not built yet.
 
 ## 3. Document schema (v1)
 
@@ -182,7 +177,7 @@ Same interface, kept in memory and optionally seeded from a JSON file. Used:
 - for the signed-out demo (AUTH-3): editable, nothing outlives the page; at sign-in its blocks are added to my plan (`domain/carry.ts`);
 - by the unit tests of the sync. The end-to-end tests use the demo, and a fake Drive for the signed-in paths.
 
-### 4.5 Sync (`sync/DocumentSync.ts`)
+### 4.5 Sync (drive-doc-sync `sync/DocumentSync.ts`)
 
 One class, no React: open, auto-save, merge, retry, refresh and close, with every storage call in one queue so they never overlap. `ui/useDocument.ts` only connects it to React and to the page's events.
 
@@ -199,8 +194,8 @@ One class, no React: open, auto-save, merge, retry, refresh and close, with ever
 
 - The GIS **token client** (`google.accounts.oauth2.initTokenClient`) asks for `openid email profile https://www.googleapis.com/auth/drive.file` at sign-in.
 - The Google account id (`sub`) and display name come from the `userinfo` endpoint.
-- `google/auth.ts` preloads the GIS script on page load, so the popup opens inside the click (browsers block popups that aren't). The session (token, expiry, user) is kept in `sessionStorage`: a reload in the same tab stays signed in until the token expires; a new tab or visit takes one click ("Continuă ca …", the last account is remembered in `localStorage` as a hint only). Never stored in `localStorage`.
-- `ui/Root.tsx` owns sign-in: signed out → `MemoryStorage` demo; signed in → `DriveStorage(() => auth.accessToken())`, remounting `App` per account. `accessToken()` throws `AuthExpiredError` near expiry; `useDocument` then shows "reconnect", keeps the unsaved document in memory and saves after the click.
+- drive-doc-sync's `google/auth.ts` preloads the GIS script on page load, so the popup opens inside the click (browsers block popups that aren't). The session (token, expiry, user) is kept in `sessionStorage`: a reload in the same tab stays signed in until the token expires; a new tab or visit takes one click ("Continuă ca …", the last account is remembered in `localStorage` as a hint only). Never stored in `localStorage`.
+- `ui/Root.tsx` owns sign-in: signed out → `MemoryStorage` demo; signed in → `DriveStorage(() => auth.accessToken(sub), planModel, DRIVE_APP)`, remounting `App` per account. `accessToken()` throws `AuthExpiredError` near expiry; `useDocument` then shows "reconnect", keeps the unsaved document in memory and saves after the click.
 - Access tokens last about 1 h, and the browser-only token model has no refresh token. Google only grants a new token from a click, so the app doesn't renew it in the background: after expiry the save status becomes "Reconnect" (one click, same account; a different account is refused). Unsaved changes stay in memory and in this device's copy (§4.5), so even a reload in between loses nothing: the next sign-in saves them, and the demo strip says they're waiting.
 - If Google's script can't load (an extension or network blocks `accounts.google.com`), the click says so instead of "still loading".
 - Calendar push (IO-3) calls `requestAccessToken` again with `include_granted_scopes: true` and adds `https://www.googleapis.com/auth/calendar.events`. This only happens the first time I click "push".

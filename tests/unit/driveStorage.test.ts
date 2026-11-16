@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AuthExpiredError, DriveError, DriveStorage, FileGoneError, UnsupportedDocumentError } from 'drive-doc-sync';
+import { DRIVE_APP } from '../../src/config';
+import { planModel } from '../../src/domain/document';
 import { UnsupportedPlanError } from '../../src/domain/migrate';
-import { AuthExpiredError } from '../../src/google/auth';
-import { DriveError, PlanFileGoneError } from '../../src/google/drive';
-import { DriveStorage } from '../../src/storage/DriveStorage';
+import type { PlanDoc } from '../../src/domain/schema';
 import { DocBuilder } from '../fixtures/builder';
 
 type Call = { url: string; method: string; headers: Record<string, string>; body?: string; init: RequestInit };
@@ -30,12 +31,12 @@ function fakeDrive(routes: [RegExp, (call: Call) => { status?: number; json?: un
 
 afterEach(() => vi.unstubAllGlobals());
 
-const storage = () => new DriveStorage(() => 'tok');
+const storage = () => new DriveStorage<PlanDoc>(() => 'tok', planModel, DRIVE_APP);
 
 describe('DriveStorage', () => {
   it('finds my plan files by app property, with the token', async () => {
     const calls = fakeDrive([[/^GET .*\/drive\/v3\/files\?/, () => ({ json: { files: [{ id: 'f1', version: '3' }] } })]]);
-    expect(await storage().listCalendars()).toEqual([{ calendarId: 'f1', ownerName: '', writable: true }]);
+    expect(await storage().listFiles()).toEqual([{ fileId: 'f1', ownerName: '', writable: true }]);
     const q = new URL(calls[0]!.url).searchParams.get('q');
     expect(q).toContain("appProperties has { key='app' and value='vacation_planner' }");
     expect(q).toContain("'me' in owners");
@@ -45,7 +46,7 @@ describe('DriveStorage', () => {
   it('creates the file with metadata and content in one multipart upload', async () => {
     const calls = fakeDrive([[/^POST .*upload\/drive\/v3\/files\?uploadType=multipart/, () => ({ json: { id: 'new', version: '1' } })]]);
     const doc = new DocBuilder().doc;
-    expect(await storage().create(doc)).toEqual({ calendarId: 'new', version: '1' });
+    expect(await storage().create(doc)).toEqual({ fileId: 'new', version: '1' });
     const body = calls[0]!.body!;
     expect(calls[0]!.headers['Content-Type']).toMatch(/^multipart\/related; boundary=/);
     expect(body).toContain('"appProperties":{"app":"vacation_planner"}');
@@ -121,7 +122,7 @@ describe('DriveStorage', () => {
         }),
       ],
     ]);
-    expect((await storage().listCalendars()).map((c) => c.calendarId)).toEqual(['f1', 'f2']);
+    expect((await storage().listFiles()).map((c) => c.fileId)).toEqual(['f1', 'f2']);
     expect(new URL(calls[0]!.url).searchParams.get('orderBy')).toBe('createdTime');
   });
 
@@ -131,14 +132,14 @@ describe('DriveStorage', () => {
     ['a list that is not a list', { files: null }],
   ])('treats %s as an error, never as "no plan yet"', async (_, json) => {
     fakeDrive([[/.*/, () => ({ json })]]);
-    await expect(storage().listCalendars()).rejects.toBeInstanceOf(DriveError);
+    await expect(storage().listFiles()).rejects.toBeInstanceOf(DriveError);
   });
 
   it('notices a plan file in the trash or gone, instead of writing into it', async () => {
     fakeDrive([[/fields=version,trashed$/, () => ({ json: { version: '6', trashed: true } })]]);
-    await expect(storage().save('f1', new DocBuilder().doc, '6')).rejects.toEqual(new PlanFileGoneError('trashed'));
+    await expect(storage().save('f1', new DocBuilder().doc, '6')).rejects.toEqual(new FileGoneError('trashed'));
     fakeDrive([[/fields=version,trashed$/, () => ({ status: 404, text: 'not found' })]]);
-    await expect(storage().version('f1')).rejects.toEqual(new PlanFileGoneError('missing'));
+    await expect(storage().version('f1')).rejects.toEqual(new FileGoneError('missing'));
   });
 
   it('refuses an answer without a version instead of treating it as unchanged', async () => {
@@ -170,14 +171,14 @@ describe('DriveStorage', () => {
       [/fields=version,trashed$/, () => ({ json: { version: '5' } })],
       [/alt=media$/, () => ({ text: 'garbage' })],
     ]);
-    await expect(storage().load('f1')).rejects.toBeInstanceOf(UnsupportedPlanError);
+    await expect(storage().load('f1')).rejects.toMatchObject(new UnsupportedDocumentError('The file is not valid JSON.', 'json'));
   });
 
   it('gives up on a file list that never ends, and on a listed file without an id', async () => {
     fakeDrive([[/.*/, () => ({ json: { files: [], nextPageToken: 'again' } })]]);
-    await expect(storage().listCalendars()).rejects.toBeInstanceOf(DriveError);
+    await expect(storage().listFiles()).rejects.toBeInstanceOf(DriveError);
     fakeDrive([[/.*/, () => ({ json: { files: [{ version: '1' }] } })]]);
-    await expect(storage().listCalendars()).rejects.toBeInstanceOf(DriveError);
+    await expect(storage().listFiles()).rejects.toBeInstanceOf(DriveError);
   });
 
   it('shares my plan read-only, lists who it is shared with (not the owner), and stops sharing (PPL-3)', async () => {
@@ -211,10 +212,14 @@ describe('DriveStorage', () => {
 
   it('turns 401 into AuthExpiredError, and passes through an error from the token getter', async () => {
     fakeDrive([[/.*/, () => ({ status: 401, text: 'expired' })]]);
-    await expect(storage().listCalendars()).rejects.toBeInstanceOf(AuthExpiredError);
-    const noToken = new DriveStorage(() => {
-      throw new AuthExpiredError();
-    });
-    await expect(noToken.listCalendars()).rejects.toBeInstanceOf(AuthExpiredError);
+    await expect(storage().listFiles()).rejects.toBeInstanceOf(AuthExpiredError);
+    const noToken = new DriveStorage<PlanDoc>(
+      () => {
+        throw new AuthExpiredError();
+      },
+      planModel,
+      DRIVE_APP,
+    );
+    await expect(noToken.listFiles()).rejects.toBeInstanceOf(AuthExpiredError);
   });
 });

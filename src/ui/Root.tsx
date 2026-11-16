@@ -1,14 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DRIVE_FILE_SCOPE, GOOGLE_API_KEY, GOOGLE_APP_ID, GOOGLE_CLIENT_ID, GOOGLE_SCOPES } from '../config';
-import { GoogleAuth, SignInError, type Session } from '../google/auth';
-import { pickSharedPlan } from '../google/picker';
-import { DriveStorage } from '../storage/DriveStorage';
-import { MemoryStorage } from '../storage/MemoryStorage';
-import { LocalReplica, replicaKey, unsavedCopies } from '../sync/Replica';
+import {
+  DriveStorage,
+  GoogleAuth,
+  LocalReplica,
+  MemoryStorage,
+  pickSharedFile,
+  replicaKey,
+  SignInError,
+  unsavedCopies,
+  type Session,
+} from 'drive-doc-sync';
+import {
+  DRIVE_APP,
+  DRIVE_FILE_SCOPE,
+  GOOGLE_API_KEY,
+  GOOGLE_APP_ID,
+  GOOGLE_CLIENT_ID,
+  GOOGLE_SCOPES,
+  PICKER_QUERY,
+  SESSION_KEY,
+  STORAGE_PREFIX,
+} from '../config';
+import { planModel } from '../domain/document';
+import type { PlanDoc } from '../domain/schema';
 import type { Account, AccountHint } from './account';
 import { App } from './App';
 
-const auth = new GoogleAuth(GOOGLE_CLIENT_ID, GOOGLE_SCOPES, DRIVE_FILE_SCOPE);
+const auth = new GoogleAuth(GOOGLE_CLIENT_ID, GOOGLE_SCOPES, DRIVE_FILE_SCOPE, SESSION_KEY);
 const HINT_KEY = 'vacation-planner.account';
 
 function readHint(): AccountHint | null {
@@ -52,16 +70,16 @@ export function Root() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState(readHint);
-  const [demo, setDemo] = useState(() => new MemoryStorage());
+  const [demo, setDemo] = useState(() => new MemoryStorage<PlanDoc>());
   const demoRef = useRef(demo);
   /** Set at sign-in: the demo plan made before it, carried into the Drive plan once (AUTH-3). */
   const carryDemo = useRef(false);
   const sub = session?.user.sub;
-  const drive = useMemo(() => (sub ? new DriveStorage(() => auth.accessToken(sub)) : null), [sub]);
+  const drive = useMemo(() => (sub ? new DriveStorage(() => auth.accessToken(sub), planModel, DRIVE_APP) : null), [sub]);
   const replica = useMemo(
     () =>
       session
-        ? new LocalReplica(replicaKey(session.user.sub), {
+        ? new LocalReplica(replicaKey(STORAGE_PREFIX, session.user.sub), planModel, {
             sub: session.user.sub,
             email: session.user.email,
             name: firstName(session.user),
@@ -73,7 +91,10 @@ export function Root() {
   );
   // Signed out: an account whose changes on this device haven't reached Drive comes first, so
   // "Continue as …" leads straight to saving them (another person's, on a shared computer, too).
-  const waiting = useMemo(() => (sub ? undefined : (unsavedCopies().find((a) => a.sub === hint?.sub) ?? unsavedCopies()[0])), [sub, hint]);
+  const waiting = useMemo(
+    () => (sub ? undefined : (unsavedCopies(STORAGE_PREFIX).find((a) => a.sub === hint?.sub) ?? unsavedCopies(STORAGE_PREFIX)[0])),
+    [sub, hint],
+  );
   const offered = useMemo<AccountHint | null>(
     () => (waiting ? { email: waiting.email, name: waiting.name, sub: waiting.sub } : hint),
     [waiting, hint],
@@ -131,7 +152,7 @@ export function Root() {
   const pickPlan = useCallback(
     (title: string, locale: string) =>
       Promise.resolve().then(() =>
-        pickSharedPlan({ token: auth.accessToken(sub), apiKey: GOOGLE_API_KEY, appId: GOOGLE_APP_ID, locale, title }),
+        pickSharedFile({ token: auth.accessToken(sub), apiKey: GOOGLE_API_KEY, appId: GOOGLE_APP_ID, locale, title, query: PICKER_QUERY }),
       ),
     [sub],
   );
@@ -141,7 +162,7 @@ export function Root() {
     if (!carryDemo.current) return null;
     carryDemo.current = false;
     const doc = demoRef.current.latest();
-    const fresh = new MemoryStorage();
+    const fresh = new MemoryStorage<PlanDoc>();
     demoRef.current = fresh;
     setDemo(fresh);
     return doc;

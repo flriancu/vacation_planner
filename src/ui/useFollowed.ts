@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import type { Storage } from '../storage/Storage';
-import { FollowedPlans, type FollowedPlan } from '../sync/Followed';
+import { FollowedDocuments, type FollowedDocument, type Storage } from 'drive-doc-sync';
+import { planModel } from '../domain/document';
+import type { PlanDoc } from '../domain/schema';
+
+/**
+ * A plan with more records than this is not drawn: real plans have a few hundred, and a
+ * larger one (a broken or hostile file) would make every redraw of my calendar slow.
+ */
+export const MAX_FOLLOWED_RECORDS = 2000;
+
+export type FollowedPlan = FollowedDocument<PlanDoc>;
 
 const NONE: readonly FollowedPlan[] = [];
 
@@ -10,8 +19,14 @@ const NONE: readonly FollowedPlan[] = [];
  * the demo follows nobody. Only the plans the calendar draws are loaded, so a long list of
  * hidden people costs nothing.
  */
-export function useFollowed(storage: Storage, calendarIds: readonly string[]): { plans: readonly FollowedPlan[]; refresh: () => void } {
-  const plans = useMemo(() => (storage.kind === 'drive' ? new FollowedPlans(storage) : null), [storage]);
+export function useFollowed(
+  storage: Storage<PlanDoc>,
+  calendarIds: readonly string[],
+): { plans: readonly FollowedPlan[]; refresh: () => void } {
+  const plans = useMemo(
+    () => (storage.kind === 'drive' ? new FollowedDocuments(storage, planModel, MAX_FOLLOWED_RECORDS) : null),
+    [storage],
+  );
   const key = JSON.stringify(calendarIds);
   const snapshot = useSyncExternalStore(plans?.subscribe ?? noSubscribe, plans?.getSnapshot ?? noSnapshot);
 

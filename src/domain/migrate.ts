@@ -1,3 +1,4 @@
+import { UnsupportedDocumentError } from 'drive-doc-sync/errors';
 import { isISODate, yearOf } from './dates';
 import { FIRST_YEAR, LAST_YEAR } from './holidays';
 import {
@@ -12,15 +13,18 @@ import {
   type Settings,
 } from './schema';
 
-/** Why a file can't be read as a plan: not JSON, not a plan, another schema version, too big. */
+/**
+ * Why a file can't be read as a plan: not JSON, not a plan, another schema version, too big.
+ * `json` and `tooBig` come from drive-doc-sync as UnsupportedDocumentError.
+ */
 export type UnsupportedReason = 'json' | 'notPlan' | 'version' | 'tooBig';
 
-export class UnsupportedPlanError extends Error {
+export class UnsupportedPlanError extends UnsupportedDocumentError {
   constructor(
     message: string,
-    readonly reason: UnsupportedReason = 'notPlan',
+    override readonly reason: UnsupportedReason = 'notPlan',
   ) {
-    super(message);
+    super(message, reason);
   }
 }
 
