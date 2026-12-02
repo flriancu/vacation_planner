@@ -79,7 +79,8 @@ interface AppProps {
 }
 
 export function App({ storage, account, replica, carry }: AppProps) {
-  const [lang, setLangState] = useState<Lang>(() => storedLang() ?? 'ro');
+  /** The language chosen on this device (here or in another tab); without one, the document's. */
+  const [chosenLang, setLangState] = useState<Lang | null>(storedLang);
   const { doc, saveState, saveError, loadError, notices, sync } = useDocument({
     storage,
     init: () => {
@@ -93,14 +94,11 @@ export function App({ storage, account, replica, carry }: AppProps) {
   });
 
   // The document remembers the language too (I18N-1); local storage only makes the first paint right.
+  const docLang = doc?.settings.lang;
+  const lang = chosenLang ?? docLang ?? 'ro';
   useEffect(() => {
-    if (doc && !storedLang()) {
-      setLangState(doc.settings.lang);
-      rememberLang(doc.settings.lang);
-    }
-    // only when the document first arrives
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc === null]);
+    if (docLang && !storedLang()) rememberLang(docLang);
+  }, [docLang]);
 
   // Another tab changed the language: follow it (the choice is shared, I18N-1).
   useEffect(() => {

@@ -71,6 +71,23 @@ test('a plan file with entries this version cannot read still opens, and keeps t
   expect((drive.content().blocks as Record<string, { status: string }>).odd!.status).toBe('tentative');
 });
 
+test('a device that has no language yet takes the plan language, and keeps it (I18N-1)', async ({ page, browser }) => {
+  // A plan saved in English on another device.
+  const seedDrive = new FakeDrive();
+  await open(page, seedDrive);
+  await expect.poll(() => seedDrive.content()?.settings).toBeTruthy();
+  const file = structuredClone(seedDrive.content()) as { settings: Record<string, unknown> };
+  file.settings.lang = 'en';
+
+  // A new device: nothing in its storage, so the first paint is Romanian until the plan arrives.
+  const device = await browser.newContext();
+  const next = await device.newPage();
+  await open(next, new FakeDrive(file));
+  await expect(next.getByRole('button', { name: 'Settings' })).toBeVisible();
+  expect(await next.evaluate(() => localStorage.getItem('vacation-planner.lang'))).toBe('en');
+  await device.close();
+});
+
 test('a block that already breaks a rule (from another device) can still take a note, but no new dates or status', async ({ page }) => {
   const drive = new FakeDrive();
   await open(page, drive);

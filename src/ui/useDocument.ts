@@ -11,7 +11,7 @@ export type { SaveState, SyncNotice } from '../sync/DocumentSync';
  */
 export function useDocument(options: SyncOptions) {
   // One sync per storage (a new account means a new App); the other options are read once.
-  // oxlint-disable-next-line react-hooks/exhaustive-deps
+  // oxlint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
   const sync = useMemo(() => new DocumentSync(options), [options.storage]);
   const snapshot = useSyncExternalStore(sync.subscribe, sync.getSnapshot);
   const persistent = options.storage.kind === 'drive';

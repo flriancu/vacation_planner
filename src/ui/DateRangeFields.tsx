@@ -76,7 +76,7 @@ export function DateRangeFields({ start, end, onChange, overrides, open, onOpenC
     );
     return () => cancelAnimationFrame(frame);
     // only when it opens
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [open]);
 
   // However it closes (a day picked, Escape in the editor), focus goes back to the field

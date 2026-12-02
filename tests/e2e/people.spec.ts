@@ -84,6 +84,23 @@ test('a followed plan shows as a line under my days, named in the legend and the
   await expect.poll(() => Object.values(drive.content().following as Record<string, { hidden?: boolean }>)[0]?.hidden).toBe(true);
 });
 
+test('each shown plan names its line, counted past a hidden one', async ({ page }) => {
+  const drive = new FakeDrive();
+  const mihai = drive.addShared(mihaisPlan());
+  const plan = mihaisPlan();
+  const ioana = drive.addShared({ ...plan, owner: { googleSub: 'ioana' }, people: { m: { ...plan.people.m, name: 'Ioana' } } }, 'ioana');
+  await open(page, drive);
+  // A hidden plan isn't read, so its row shows the file's name: rows are found by place.
+  const rows = page.locator('.people').getByRole('checkbox');
+  await follow(page, mihai);
+  await expect(rows.nth(0)).toHaveAccessibleName('Mihai linia 1'); // picked before the next pick is set up
+  await follow(page, ioana);
+  await expect(rows.nth(1)).toHaveAccessibleName('Ioana linia 2');
+  await rows.nth(0).uncheck();
+  await expect(rows.nth(0)).toHaveAccessibleName(/ascuns$/);
+  await expect(rows.nth(1)).toHaveAccessibleName('Ioana linia 1');
+});
+
 test('a plan that stops being readable says so and is no longer drawn', async ({ page }) => {
   const drive = new FakeDrive();
   const mihai = drive.addShared(mihaisPlan());

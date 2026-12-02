@@ -60,6 +60,7 @@ export function Root() {
   const drive = useMemo(() => (sub ? new DriveStorage(() => auth.accessToken(sub)) : null), [sub]);
   const replica = useMemo(
     () =>
+      // oxlint-disable-next-line react/memo-dependencies -- one copy per account, see the dependencies
       session
         ? new LocalReplica(replicaKey(session.user.sub), {
             sub: session.user.sub,

@@ -38,6 +38,12 @@ const STATE_TEXT: Partial<Record<PersonRow['state'], MessageKey>> = {
   own: 'people.ownCopy',
 };
 
+/** Each row with its line on the calendar, counted in order: a hidden plan or a copy of my own plan takes none. */
+function withLines(people: readonly PersonRow[]): { p: PersonRow; line: number }[] {
+  let line = 0;
+  return people.map((p) => ({ p, line: !p.follow.hidden && p.state !== 'own' ? ++line : line }));
+}
+
 /**
  * The people whose plans I follow (PPL-3, PPL-4): each with their line's place, shown or not,
  * the order the lines keep, and why a plan isn't drawn. Lines are told apart by place, not
@@ -53,7 +59,6 @@ export function PeoplePanel({ people, onToggle, onMove, onUnfollow, onFollow, no
       hour: '2-digit',
       minute: '2-digit',
     }).format(ms);
-  let line = 0;
   const signInNeeded = people.some((p) => p.state === 'signIn') || note?.reason === 'err.auth';
   return (
     <div className="people">
@@ -61,9 +66,7 @@ export function PeoplePanel({ people, onToggle, onMove, onUnfollow, onFollow, no
         <p className="people-empty">{t('people.empty')}</p>
       ) : (
         <ul>
-          {people.map((p, i) => {
-            // A copy of my own plan takes no line.
-            if (!p.follow.hidden && p.state !== 'own') line++;
+          {withLines(people).map(({ p, line }, i) => {
             const place =
               p.state === 'hidden'
                 ? t('people.hidden')
