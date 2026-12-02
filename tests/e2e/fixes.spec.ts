@@ -31,6 +31,28 @@ test('the picker shows the first and last day of the range on the accent fill', 
   }
 });
 
+test('the picker keeps its place and size, the month centred, when the first day is picked', async ({ page }) => {
+  // Longest day and month names in each language: Wednesday, September.
+  const steps = { ro: /^Prima zi: miercuri 29 septembrie 2027\./, en: /^First day: Wednesday 29 September 2027\./ };
+  for (const [lang, step] of Object.entries(steps)) {
+    await page.evaluate((l) => localStorage.setItem('vacation-planner.lang', l), lang);
+    await page.reload();
+    await cell(page, '2027-09-27').click();
+    await cell(page, '2027-09-28').click();
+    const dialog = page.getByRole('dialog', { name: lang === 'ro' ? 'Concediu nou' : 'New leave' });
+    await dialog.locator('.dp-button').click();
+    const panel = dialog.locator('.dp-panel');
+    const note = dialog.getByLabel(lang === 'ro' ? 'Notă' : 'Note');
+    const before = { panel: await panel.boundingBox(), note: await note.boundingBox() };
+    await dialog.locator('[data-day="2027-09-29"] button').click();
+    await expect(dialog.locator('.dp-step')).toHaveText(step);
+    expect({ panel: await panel.boundingBox(), note: await note.boundingBox() }, lang).toEqual(before);
+    const p = before.panel!;
+    const m = (await dialog.locator('.rdp-months').boundingBox())!;
+    expect(Math.abs(m.x - p.x - (p.x + p.width - m.x - m.width)), `${lang}: month centred`).toBeLessThanOrEqual(1);
+  }
+});
+
 test('the year arrows stop at the last year the holiday rules cover', async ({ page }) => {
   const next = page.getByRole('button', { name: 'Anul următor' });
   for (let y = 2027; y < 2099; y++) await next.click();

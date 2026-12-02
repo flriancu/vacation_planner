@@ -313,7 +313,11 @@
   background: var(--surface);
 }
 
+/* The calendar sets the panel's width; the step line wraps within it (contain), and keeps two
+   lines for either step (min-height), so the panel neither widens nor grows when the step changes. */
 .dp-step {
+  contain: inline-size;
+  min-height: 2lh;
   margin: 0 0 0.25rem;
   font-size: 0.85rem;
   color: var(--muted);
