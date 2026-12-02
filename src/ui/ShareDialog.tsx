@@ -116,7 +116,8 @@ export function ShareDialog({
           {t('share.email')}
           <input
             type="email"
-            autoComplete="email"
+            // Someone else's address: the browser's own address (the "email" hint) is never the right one.
+            autoComplete="off"
             maxLength={MAX_EMAIL}
             value={email}
             onChange={(e) => {

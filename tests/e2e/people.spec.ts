@@ -155,6 +155,8 @@ test('sharing my plan: add someone, see them, stop', async ({ page }) => {
   await page.getByRole('button', { name: 'Împarte planul…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Împarte planul' });
   await expect(dialog).toContainText('Planul nu e împărțit cu nimeni.');
+  // The browser doesn't offer my own address here: the plan is for someone else.
+  await expect(dialog.getByLabel('Adresa de e-mail')).toHaveAttribute('autocomplete', 'off');
   await dialog.getByLabel('Adresa de e-mail').fill('mihai@example.test');
   await dialog.getByRole('button', { name: 'Împarte', exact: true }).click();
   await expect(dialog).toContainText('Gata: mihai@example.test îți poate vedea planul.');
