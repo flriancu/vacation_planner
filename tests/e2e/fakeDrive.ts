@@ -125,7 +125,7 @@ export class FakeDrive {
 }
 
 /**
- * The parts of Google's picker the app uses; picks `window.fakePick` ({ id, name }) or cancels.
+ * The parts of Google's picker the app uses; picks `window.fakePick` ({ id, name }) once, then clears it, or cancels.
  * Like the real gapi.load, it returns nothing and calls back later.
  */
 const FAKE_PICKER = `
@@ -135,7 +135,7 @@ window.gapi = { load(name, o) {
   class Builder {
     addView() { return this } setOAuthToken() { return this } setDeveloperKey() { return this } setAppId() { return this }
     setLocale() { return this } setTitle() { return this } setCallback(cb) { this.cb = cb; return this }
-    build() { const cb = this.cb; return { setVisible() { setTimeout(() => cb(window.fakePick ? { action: 'picked', docs: [window.fakePick] } : { action: 'cancel' }), 0) } } }
+    build() { const cb = this.cb; return { setVisible() { setTimeout(() => { const pick = window.fakePick; window.fakePick = undefined; cb(pick ? { action: 'picked', docs: [pick] } : { action: 'cancel' }) }, 0) } } }
   }
   window.google.picker = { ViewId: { DOCS: 'all' }, Action: { PICKED: 'picked', CANCEL: 'cancel' }, DocsView: View, PickerBuilder: Builder };
   setTimeout(() => o.callback(), 20);

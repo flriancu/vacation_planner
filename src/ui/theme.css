@@ -4,8 +4,12 @@
  *
  * Two colours per scheme: one tint for days off anyway (weekend, holiday, office closed)
  * and one accent for all leave you take, whatever its type (swap days included). What matters is the
- * status: idea = hatch + dashed outline, planned = light fill + outline, approved = full
- * accent + thick outline. Holidays also get a dot.
+ * status: idea = faint fill + dashed outline, planned = light fill + outline, approved = full
+ * accent + outline + bold number. Holidays also get a dot.
+ *
+ * The marks of the people I follow (PPL-4) have their own colours, the same in every scheme,
+ * one set per mode, each checked against that mode's page colour; their shapes tell them apart
+ * for colour-blind readers (PersonMark).
  */
 
 :root {
@@ -21,10 +25,18 @@
     Roboto,
     sans-serif;
   line-height: 1.4;
+  --mark-0: #6a4ce2;
+  --mark-1: #c98a00;
+  --mark-2: #008a17;
+  --mark-3: #ec4647;
 }
 
 :root[data-mode='dark'] {
   color-scheme: dark;
+  --mark-0: #9887ef;
+  --mark-1: #d28e05;
+  --mark-2: #0aac23;
+  --mark-3: #e04545;
 }
 
 /* ---- Roz (default): the old spreadsheet's pinks, with leave in its own hues ---- */

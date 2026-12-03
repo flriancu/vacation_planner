@@ -83,15 +83,20 @@ export interface Dismissal extends Meta {
   end: ISODate;
 }
 
-/** Someone else's plan I follow, read-only (PPL-3), drawn as a line under my days (PPL-4). */
+/** Marks that tell followed people apart under my days (PPL-4): a shape and a colour each. */
+export const MARK_COUNT = 4;
+
+/** Someone else's plan I follow, read-only (PPL-3), drawn as a mark under my days (PPL-4). */
 export interface Follow extends Meta {
   driveFileId: string;
   /** The file's name when I picked it; the plan's own person name is shown once it loads. */
   label: string;
-  /** Its line's place, 1 first; unset = in the order I started following. */
+  /** Its place in the list, 1 first; unset = in the order I started following. */
   order?: number;
   /** Switched off in the legend: not drawn, still followed. */
   hidden?: boolean;
+  /** Its mark under my days, 0 to MARK_COUNT - 1: stored so it never changes when someone else is hidden or moved. */
+  mark?: number;
 }
 
 export interface Settings {

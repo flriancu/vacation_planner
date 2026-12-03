@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from 'react';
 import { blockStats } from '../domain/blocks';
 import { blockBudget, buildDays } from '../domain/calendar';
@@ -16,13 +17,16 @@ import type { LeaveDay } from '../domain/people';
 import { live, type Block, type PlanDoc } from '../domain/schema';
 import { useI18n } from '../i18n';
 import { describeBlock, type BlockDescription } from './describe';
+import { PersonMark } from './PersonMark';
 import { buildWeeks, clampDate, looksFree, monthEdges, nestLevels, orderRange, outlineEdges, viewRange } from './calendarModel';
 import './calendar.css';
 
-/** Someone whose plan I follow, as the calendar draws them: one line under each day (PPL-4). */
+/** Someone whose plan I follow, as the calendar draws them: their mark under their days off (PPL-4). */
 export interface OtherPerson {
   id: string;
   name: string;
+  /** Their mark, 0 to MARK_COUNT - 1 (PersonMark). */
+  mark: number;
   days: ReadonlyMap<ISODate, LeaveDay>;
   /** Their leave type's name in my language (their plan has its own types). */
   typeName: (day: LeaveDay) => string;
@@ -35,10 +39,12 @@ interface Props {
   doc: PlanDoc;
   personId: string;
   today: ISODate;
-  /** The people I follow and show, in their fixed order: line 1 first. */
+  /** The people I follow and show, in their fixed order. */
   others?: readonly OtherPerson[];
   /** Days when I and all of them are off (planned or approved), and how sure that is. */
   together?: ReadonlyMap<ISODate, 'planned' | 'approved'>;
+  /** Controls right above the days (the people I follow, where the side pane is not beside the calendar). */
+  toolbar?: ReactNode;
   /** A new range was selected (CAL-8). */
   onCreate: (start: ISODate, end: ISODate) => void;
   /** A day with leave on it was activated (CAL-9). */
@@ -56,8 +62,6 @@ interface Selection {
  * tooltip still lists every block.
  */
 const MAX_OUTLINES = 5;
-/** People drawn as lines under a day; a phone-sized day holds no more. The People panel lists everyone. */
-export const MAX_PEOPLE = 4;
 
 const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 /** A press becomes a drag only past this distance, so a trembling click stays one day. */
@@ -78,7 +82,7 @@ function dayAt(ev: PointerEvent): ISODate | undefined {
  * (works on touch, where a drag scrolls); or arrows + Shift+arrows + Enter.
  * Activating a day that already has leave opens that leave instead.
  */
-export function Calendar({ year, doc, personId, today, others = [], together, onCreate, onOpen }: Props) {
+export function Calendar({ year, doc, personId, today, others = [], together, toolbar, onCreate, onOpen }: Props) {
   const i18n = useI18n();
   const { t, date: fmt, name } = i18n;
   /** "Folosești …" mid-sentence, after a colon: "…: folosești …" (in the UI's language, not the system's). */
@@ -301,6 +305,7 @@ export function Calendar({ year, doc, personId, today, others = [], together, on
 
   return (
     <section className="calendar-wrap">
+      {toolbar && <div className="cal-toolbar">{toolbar}</div>}
       <p id="cal-help" className="cal-help" aria-live="polite">
         {pending ? (
           <span className="cal-pending">{t('calendar.pending', { date: dayWithHoliday(pending) })}</span>
@@ -367,7 +372,7 @@ export function Calendar({ year, doc, personId, today, others = [], together, on
                 firm && (isFree(firm) ? 'free-block' : info.base === 'work' && `fill-${firm.status}`),
                 me.top && 'm-top',
                 me.left && 'm-left',
-                others.length > 0 && 'with-lines',
+                others.length > 0 && 'with-people',
               ];
               return (
                 // Keys are handled once, on the grid (onKeyDown above).
@@ -391,25 +396,13 @@ export function Calendar({ year, doc, personId, today, others = [], together, on
                   <span className="num" aria-hidden="true">
                     {Number(d.slice(8))}
                   </span>
-                  {together?.has(d) && <span className={`together st-${together.get(d)}`} aria-hidden="true" />}
                   {others.length > 0 && (
-                    // Each person's line has its own slot, the same on every day, empty or not (PPL-4).
-                    <span
-                      className={`lines${others.length >= 3 ? ' dense' : ''}`}
-                      style={{ '--n': Math.min(others.length, MAX_PEOPLE) } as CSSProperties}
-                      aria-hidden="true"
-                    >
-                      {others.slice(0, MAX_PEOPLE).map((o, k) => {
+                    // The marks of everyone off that day with planned or approved leave, centred under the
+                    // number whatever their count (PPL-4). Ideas are only in the day's words.
+                    <span className="marks" aria-hidden="true">
+                      {others.map((o) => {
                         const day = o.days.get(d);
-                        return (
-                          day && (
-                            <span
-                              key={o.id}
-                              className={`line st-${day.status}${day.start ? ' start' : ''}${day.end ? ' end' : ''}`}
-                              style={{ '--k': k } as CSSProperties}
-                            />
-                          )
-                        );
+                        return day && day.status !== 'idea' && <PersonMark key={o.id} mark={o.mark} />;
                       })}
                     </span>
                   )}

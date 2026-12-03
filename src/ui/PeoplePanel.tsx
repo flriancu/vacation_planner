@@ -1,7 +1,8 @@
-import { useI18n, type MessageKey } from '../i18n';
+import { MAX_PEOPLE } from '../domain/people';
 import type { Follow } from '../domain/schema';
+import { useI18n, type MessageKey } from '../i18n';
 import type { FollowedState } from '../sync/Followed';
-import { MAX_PEOPLE } from './Calendar';
+import { PersonMark } from './PersonMark';
 import type { PeopleNote } from './usePeople';
 
 export interface PersonRow {
@@ -10,6 +11,8 @@ export interface PersonRow {
   name: string;
   /** How far their plan has loaded, or why it isn't drawn (hidden, no room, my own plan). */
   state: FollowedState | 'hidden' | 'tooMany' | 'own';
+  /** Their mark under my days, while drawn (not hidden, not past MAX_PEOPLE, not my own plan). */
+  mark?: number;
   /** When what is shown was read (ms since 1970). */
   loadedAt?: number;
 }
@@ -24,8 +27,6 @@ interface Props {
   note: PeopleNote | null;
   /** Offered when the Google session ended. */
   onSignIn?: () => void;
-  /** Some plan drawn hasn't loaded or can't be read, so "everyone off" isn't shown yet. */
-  waiting?: boolean;
 }
 
 const STATE_TEXT: Partial<Record<PersonRow['state'], MessageKey>> = {
@@ -38,18 +39,11 @@ const STATE_TEXT: Partial<Record<PersonRow['state'], MessageKey>> = {
   own: 'people.ownCopy',
 };
 
-/** Each row with its line on the calendar, counted in order: a hidden plan or a copy of my own plan takes none. */
-function withLines(people: readonly PersonRow[]): { p: PersonRow; line: number }[] {
-  let line = 0;
-  return people.map((p) => ({ p, line: !p.follow.hidden && p.state !== 'own' ? ++line : line }));
-}
-
 /**
- * The people whose plans I follow (PPL-3, PPL-4): each with their line's place, shown or not,
- * the order the lines keep, and why a plan isn't drawn. Lines are told apart by place, not
- * colour, so the place is written next to each name.
+ * The people whose plans I follow (PPL-3, PPL-4): each with their mark (the legend of the marks
+ * under my days), shown or not, their order, and why a plan isn't drawn.
  */
-export function PeoplePanel({ people, onToggle, onMove, onUnfollow, onFollow, note, onSignIn, waiting }: Props) {
+export function PeoplePanel({ people, onToggle, onMove, onUnfollow, onFollow, note, onSignIn }: Props) {
   const { t, lang } = useI18n();
   /** When what is shown was read: the day and the time, in the app's language. */
   const when = (ms: number) =>
@@ -66,15 +60,8 @@ export function PeoplePanel({ people, onToggle, onMove, onUnfollow, onFollow, no
         <p className="people-empty">{t('people.empty')}</p>
       ) : (
         <ul>
-          {withLines(people).map(({ p, line }, i) => {
-            const place =
-              p.state === 'hidden'
-                ? t('people.hidden')
-                : p.state === 'tooMany'
-                  ? t('people.tooMany', { max: MAX_PEOPLE })
-                  : p.state === 'own'
-                    ? ''
-                    : t('people.line', { n: line });
+          {people.map((p, i) => {
+            const place = p.state === 'hidden' ? t('people.hidden') : p.state === 'tooMany' ? t('people.tooMany', { max: MAX_PEOPLE }) : '';
             const stateKey = STATE_TEXT[p.state];
             // Moves step over hidden people (domain/people.ts movedOrder), so only a shown neighbour counts.
             const shownBefore = people.slice(0, i).some((q) => !q.follow.hidden);
@@ -83,6 +70,8 @@ export function PeoplePanel({ people, onToggle, onMove, onUnfollow, onFollow, no
               <li key={p.follow.id}>
                 <label className="person">
                   <input type="checkbox" checked={!p.follow.hidden} onChange={() => onToggle(p.follow)} />
+                  {/* The same place with or without a mark, so names line up. */}
+                  <span className="person-mark">{p.mark !== undefined && <PersonMark mark={p.mark} />}</span>
                   <span className="person-name">
                     {p.name}
                     <span className="person-state">
@@ -132,22 +121,7 @@ export function PeoplePanel({ people, onToggle, onMove, onUnfollow, onFollow, no
           })}
         </ul>
       )}
-      {people.length > 0 && (
-        <ul className="legend people-legend" aria-label={t('people.legend')}>
-          {(['idea', 'planned', 'approved'] as const).map((s) => (
-            <li key={s}>
-              <span className={`line-sample st-${s}`} aria-hidden="true" /> {t(`status.${s}`)}
-            </li>
-          ))}
-          <li>
-            <span className="together-sample st-planned" aria-hidden="true" /> {t('people.together')}
-          </li>
-          <li>
-            <span className="together-sample st-approved" aria-hidden="true" /> {t('people.togetherApproved')}
-          </li>
-        </ul>
-      )}
-      {waiting && <p className="people-note">{t('people.togetherWaiting')}</p>}
+      {people.length > 0 && <p className="people-note">{t('people.legend')}</p>}
       <button type="button" className="link" onClick={onFollow}>
         {t('people.follow')}
       </button>

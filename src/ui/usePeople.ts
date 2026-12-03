@@ -2,13 +2,23 @@ import { useMemo, useRef, useState } from 'react';
 import { nextStamp } from '../domain/clock';
 import { viewRange } from './calendarModel';
 import { deleteRecord, restoreRecord, updateRecord } from '../domain/edit';
-import { followed, isFileId, leaveDays, movedOrder, offTogether, ownPerson } from '../domain/people';
+import {
+  assignMarks,
+  drawnFollows,
+  followed,
+  isFileId,
+  leaveDays,
+  markChanges,
+  movedOrder,
+  offTogether,
+  ownPerson,
+} from '../domain/people';
 import { addRecord, type Follow, type PlanDoc, type RecordContext } from '../domain/schema';
 import { displayName } from '../domain/text';
 import { useI18n, type MessageKey } from '../i18n';
 import type { Storage } from '../storage/Storage';
-import type { FollowedState } from '../sync/Followed';
-import { MAX_PEOPLE, type OtherPerson } from './Calendar';
+import type { FollowedPlan, FollowedState } from '../sync/Followed';
+import type { OtherPerson } from './Calendar';
 import { errorMessage } from './errors';
 import type { PersonRow } from './PeoplePanel';
 import { useFollowed } from './useFollowed';
@@ -41,8 +51,8 @@ interface Options {
 
 /**
  * The people whose plans I follow (PPL-3, PPL-4): who they are, how far each plan has loaded,
- * the lines the calendar draws (at most MAX_PEOPLE, in a fixed order) and the days when
- * everyone drawn and I are off. The rules live in domain/people.ts; this wires them to
+ * the marks the calendar draws (at most MAX_PEOPLE, each person keeping theirs) and the days
+ * when everyone drawn and I are off. The rules live in domain/people.ts; this wires them to
  * storage and to my plan. Their names are never written into my plan: anyone I share it with
  * could read them there.
  */
@@ -50,13 +60,25 @@ export function usePeople({ doc, storage, update, recordContext, ownFileId, mySu
   const { t, name, lang } = useI18n();
   const follows = useMemo(() => followed(doc, ownFileId), [doc, ownFileId]);
   // Only the plans the calendar draws are loaded.
-  const drawn = useMemo(() => follows.filter((f) => !f.hidden).slice(0, MAX_PEOPLE), [follows]);
+  const drawn = useMemo(() => drawnFollows(follows), [follows]);
+  const marks = useMemo(() => assignMarks(drawn), [drawn]);
   const { plans, refresh } = useFollowed(
     storage,
     drawn.map((f) => f.driveFileId),
   );
   const [note, setNote] = useState<PeopleNote | null>(null);
   const picking = useRef(false);
+
+  // The names read this session, by plan file: a hidden plan isn't loaded, so this is what keeps
+  // someone just hidden under their own name (in the list and on their switch) instead of their
+  // file's. In memory only, never in my plan. Updated while rendering, as React advises for
+  // what a render learns from the previous one.
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => namesIn(plans, new Map()));
+  const [namesFrom, setNamesFrom] = useState(plans);
+  if (namesFrom !== plans) {
+    setNamesFrom(plans);
+    setNames(namesIn(plans, names));
+  }
 
   const people = useMemo<PersonRow[]>(() => {
     const byId = new Map(plans.map((p) => [p.calendarId, p]));
@@ -75,35 +97,38 @@ export function usePeople({ doc, storage, update, recordContext, ownFileId, mySu
       // Unread, a plan has only its file's name (nearly always "vacation-planner"): the end
       // of its file id tells two such apart.
       const fileName = `${displayName(follow.label.replace(/\.json$/i, '')) || t('people.unnamed')} (…${follow.driveFileId.slice(-4)})`;
+      const mark = marks.get(follow.id);
       return {
         follow,
-        name: (own && displayName(theirs.people[own]?.name ?? '')) || fileName,
+        name: (own && displayName(theirs.people[own]?.name ?? '')) || names.get(follow.driveFileId) || fileName,
         state,
+        ...(mark !== undefined && state !== 'own' && { mark }),
         ...(plan?.loadedAt !== undefined && { loadedAt: plan.loadedAt }),
       };
     });
-  }, [follows, drawn, plans, mySub, t]);
+  }, [follows, drawn, marks, plans, names, mySub, t]);
 
-  const { others, together, waiting } = useMemo(() => {
+  const { others, together } = useMemo(() => {
     const view = viewRange(year);
     const byId = new Map(plans.map((p) => [p.calendarId, p]));
-    // A copy of my own plan is not drawn and takes no line.
-    const rows = people.filter((p) => drawn.includes(p.follow) && p.state !== 'own');
+    // A copy of my own plan is not drawn.
+    const rows = people.filter((p) => p.mark !== undefined);
     const readable = (p: PersonRow) => p.state === 'ready' || p.state === 'stale';
-    const lines: OtherPerson[] = rows.map((p) => {
+    const drawnPeople: OtherPerson[] = rows.map((p) => {
       const theirs = readable(p) ? byId.get(p.follow.driveFileId)?.doc : undefined;
       const own = theirs && ownPerson(theirs);
       return {
         id: p.follow.id,
         name: p.name,
-        // Not readable: an empty line keeps everyone else's place.
+        mark: p.mark!,
+        // Not readable: no marks, and the People panel says why.
         days: theirs && own ? leaveDays(theirs, own, view.from, view.to) : new Map(),
         ...(!theirs && { unknown: true }),
         typeName: (day) => (theirs?.leaveTypes[day.block.typeId] ? name(theirs.leaveTypes[day.block.typeId]!.name) : ''),
       };
     });
     // "Everyone" only when everyone drawn is known: one plan still loading or unreadable
-    // means nobody can say they are all off.
+    // means nobody can say they are all off (the day's words then don't say it).
     const known = rows.length > 0 && rows.every(readable);
     const loaded = known
       ? rows.map((p) => {
@@ -112,24 +137,38 @@ export function usePeople({ doc, storage, update, recordContext, ownFileId, mySu
         })
       : [];
     return {
-      others: lines,
+      others: drawnPeople,
       together: known ? offTogether([{ doc, personId }, ...loaded], view.from, view.to) : undefined,
-      waiting: rows.length > 0 && !known,
     };
-  }, [people, drawn, plans, year, doc, personId, name]);
+  }, [people, plans, year, doc, personId, name]);
+
+  /**
+   * A change to the plans I follow, storing the marks it settles: everyone still drawn keeps
+   * the mark they had, on every device, and someone newly drawn gets a free one.
+   */
+  const updateFollowing = (change: (doc: PlanDoc) => PlanDoc) =>
+    update((d) => {
+      const next = change(d);
+      if (next === d) return d;
+      let out = next;
+      for (const [id, mark] of markChanges(drawnFollows(followed(d, ownFileId)), drawnFollows(followed(next, ownFileId))))
+        out = updateRecord(out, 'following', id, { mark }, nextStamp(out));
+      return out;
+    });
 
   const actions = {
-    onToggle: (f: Follow) => update((d) => updateRecord(d, 'following', f.id, { hidden: f.hidden ? undefined : true }, nextStamp(d))),
+    onToggle: (f: Follow) =>
+      updateFollowing((d) => updateRecord(d, 'following', f.id, { hidden: f.hidden ? undefined : true }, nextStamp(d))),
     onMove: (f: Follow, by: -1 | 1) =>
-      update((d) => {
+      updateFollowing((d) => {
         const order = movedOrder(followed(d, ownFileId), f.id, by);
         return order === undefined ? d : updateRecord(d, 'following', f.id, { order }, nextStamp(d));
       }),
     onUnfollow: (f: Follow, shownName: string) => {
-      update((d) => deleteRecord(d, 'following', f.id, nextStamp(d)));
+      updateFollowing((d) => deleteRecord(d, 'following', f.id, nextStamp(d)));
       // Undo brings it back as it is then (a hide from another device meanwhile stays).
       offerUndo({ key: 'undo.unfollowed', params: { name: shownName } }, () =>
-        update((d) => restoreRecord(d, 'following', f.id, nextStamp(d), d.following[f.id] ?? f)),
+        updateFollowing((d) => restoreRecord(d, 'following', f.id, nextStamp(d), d.following[f.id] ?? f)),
       );
     },
     onFollow: () => {
@@ -144,7 +183,7 @@ export function usePeople({ doc, storage, update, recordContext, ownFileId, mySu
             if (file.id === ownFileId) return setNote({ key: 'people.own' });
             if (!isFileId(file.id)) return setNote({ key: 'people.notFile' });
             if (follows.some((f) => f.driveFileId === file.id)) return setNote({ key: 'people.already' });
-            update((d) =>
+            updateFollowing((d) =>
               // Checked against the plan as it is now, not as it was when the picker opened.
               // No place given: it goes last, in the order I started following.
               followed(d, ownFileId).some((f) => f.driveFileId === file.id)
@@ -160,5 +199,15 @@ export function usePeople({ doc, storage, update, recordContext, ownFileId, mySu
     ...(reconnect && { onSignIn: () => void reconnect().then(refresh) }),
   };
 
-  return { people, others, together, waiting, note, actions };
+  return { people, others, together, note, actions };
+}
+
+/** `known` with the names of the plans in `plans` that have loaded; `known` itself when nothing is new. */
+function namesIn(plans: readonly FollowedPlan[], known: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
+  const fresh = plans.flatMap((p) => {
+    const own = p.doc && ownPerson(p.doc);
+    const name = own && displayName(p.doc!.people[own]?.name ?? '');
+    return name && known.get(p.calendarId) !== name ? [[p.calendarId, name] as const] : [];
+  });
+  return fresh.length ? new Map([...known, ...fresh]) : known;
 }

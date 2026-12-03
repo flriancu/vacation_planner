@@ -149,7 +149,7 @@ button.square {
   gap: 0.6rem;
 }
 
-/* ---- People I follow (PeoplePanel): name, line place, switch, order ---- */
+/* ---- People I follow (PeoplePanel): switch, mark, name, order ---- */
 .people {
   display: grid;
   gap: 0.6rem;
@@ -178,6 +178,19 @@ button.square {
   min-width: 0;
 }
 
+/* A mark's place, kept when there is none (hidden, or not drawn), so names line up. */
+.people .person-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  width: 10px;
+  height: 1lh;
+}
+
+.people .person-mark .mark {
+  --mark: 10px;
+}
+
 .people .person-name {
   display: grid;
   min-width: 0;
@@ -204,33 +217,6 @@ button.square {
 
 .people > .link {
   justify-self: start;
-}
-
-.line-sample,
-.together-sample {
-  display: inline-block;
-  width: 1.6rem;
-  vertical-align: middle;
-}
-
-.line-sample.st-idea {
-  border-top: 2px dashed color-mix(in srgb, var(--fg) 80%, transparent);
-}
-
-.line-sample.st-planned {
-  border-top: 2px solid color-mix(in srgb, var(--fg) 80%, transparent);
-}
-
-.line-sample.st-approved {
-  border-top: 3px solid color-mix(in srgb, var(--fg) 80%, transparent);
-}
-
-.together-sample {
-  border-top: 3px double var(--fg);
-}
-
-.together-sample.st-approved {
-  border-top-width: 5px;
 }
 
 /* ShareDialog */

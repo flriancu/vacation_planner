@@ -22,6 +22,7 @@ import { errorDetail, errorMessage } from './errors';
 import { CalendarExportDialog, ImportDialog } from './DataDialogs';
 import { saveFile, pickFile } from './download';
 import { Header } from './Header';
+import { PeopleChips } from './PeopleChips';
 import { PeoplePanel } from './PeoplePanel';
 import { ShareDialog } from './ShareDialog';
 import { usePeople } from './usePeople';
@@ -389,13 +390,12 @@ function Planner({ doc, sync, storage, saveState, saveError, notices, account }:
     });
   };
 
-  // The people whose plans I follow (PPL-3, PPL-4): one line each under my days, in a fixed order.
+  // The people whose plans I follow (PPL-3, PPL-4): a mark each under my days, theirs to keep.
   const {
     people,
     others,
     together,
     note: peopleNote,
-    waiting: peopleWaiting,
     actions: peopleActions,
   } = usePeople({
     doc,
@@ -451,11 +451,7 @@ function Planner({ doc, sync, storage, saveState, saveError, notices, account }:
         {width !== 'expanded' && (
           <SidePane
             width={width}
-            people={
-              account.kind === 'google' ? (
-                <PeoplePanel people={people} note={peopleNote} waiting={peopleWaiting} {...peopleActions} />
-              ) : null
-            }
+            people={account.kind === 'google' ? <PeoplePanel people={people} note={peopleNote} {...peopleActions} /> : null}
           />
         )}
         <Calendar
@@ -466,17 +462,19 @@ function Planner({ doc, sync, storage, saveState, saveError, notices, account }:
           today={today}
           others={others}
           {...(together && { together })}
+          // Where the side pane is not beside the days, the people are switches right above them.
+          toolbar={
+            account.kind === 'google' && width !== 'expanded' && people.some((p) => p.state !== 'own') ? (
+              <PeopleChips people={people} onToggle={peopleActions.onToggle} />
+            ) : undefined
+          }
           onCreate={(start, end) => openEditor({ mode: 'new', start, end }, start)}
           onOpen={openDay}
         />
         {width === 'expanded' && (
           <SidePane
             width={width}
-            people={
-              account.kind === 'google' ? (
-                <PeoplePanel people={people} note={peopleNote} waiting={peopleWaiting} {...peopleActions} />
-              ) : null
-            }
+            people={account.kind === 'google' ? <PeoplePanel people={people} note={peopleNote} {...peopleActions} /> : null}
           />
         )}
       </main>

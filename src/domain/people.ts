@@ -1,6 +1,6 @@
 import { buildDays, type DayInfo } from './calendar';
 import { addDays, daysBetween, type ISODate } from './dates';
-import { live, STATUS_RANK, type Block, type BlockStatus, type Follow, type PlanDoc } from './schema';
+import { live, MARK_COUNT, STATUS_RANK, type Block, type BlockStatus, type Follow, type PlanDoc } from './schema';
 
 /** A plan's own person: the one with the account, else the first alive. */
 export function ownPerson(doc: PlanDoc): string | undefined {
@@ -57,12 +57,49 @@ export function movedOrder(list: readonly Follow[], id: string, by: -1 | 1): num
   return middle === edge || middle === beyond ? undefined : middle;
 }
 
-/** One day of someone's leave, for drawing their line: which block, and whether it begins or ends that day. */
+/** People drawn under my days at once, one mark each (PPL-4). The People panel lists everyone. */
+export const MAX_PEOPLE = MARK_COUNT;
+
+/** The followed plans the calendar draws, from `followed`: the shown ones, the first MAX_PEOPLE in order. */
+export const drawnFollows = (list: readonly Follow[]) => list.filter((f) => !f.hidden).slice(0, MAX_PEOPLE);
+
+const isMark = (m: number | undefined): m is number => m !== undefined && Number.isInteger(m) && m >= 0 && m < MARK_COUNT;
+
+/**
+ * Each drawn person's mark (PPL-4). A mark belongs to the person, not to their place, so hiding,
+ * showing or moving someone never changes anyone else's. Marks are claimed in turn: first the one
+ * each had on screen before a change (`prior`), then the one stored in the plan (earlier in the
+ * list first, when merges left two with one mark), then the lowest free one.
+ */
+export function assignMarks(drawn: readonly Follow[], prior: ReadonlyMap<string, number> = new Map()): Map<string, number> {
+  const out = new Map<string, number>();
+  const taken = new Set<number>();
+  const claim = (f: Follow, m: number | undefined) => {
+    if (out.has(f.id) || !isMark(m) || taken.has(m)) return;
+    out.set(f.id, m);
+    taken.add(m);
+  };
+  const free = () => Array.from({ length: MARK_COUNT }, (_, m) => m).find((m) => !taken.has(m));
+  for (const f of drawn) claim(f, prior.get(f.id));
+  for (const f of drawn) claim(f, f.mark);
+  for (const f of drawn) claim(f, free());
+  return out;
+}
+
+/**
+ * The marks to store after a change to the plans I follow (`before` and `after` from
+ * drawnFollows): everyone still drawn keeps the mark they had on screen, someone newly drawn
+ * gets one, and only records whose stored mark differs are written.
+ */
+export function markChanges(before: readonly Follow[], after: readonly Follow[]): Map<string, number> {
+  const stored = new Map(after.map((f) => [f.id, f.mark]));
+  return new Map([...assignMarks(after, assignMarks(before))].filter(([id, m]) => stored.get(id) !== m));
+}
+
+/** One day of someone's leave, for their mark under my days and the day's words: the block that stands for it. */
 export interface LeaveDay {
   block: Block;
   status: BlockStatus;
-  start: boolean;
-  end: boolean;
 }
 
 // Plans never change in place (every edit makes a new one), so a plan's days can be kept per
@@ -78,11 +115,11 @@ function days(doc: PlanDoc, personId: string, from: ISODate, to: ISODate) {
 }
 
 /**
- * The block that stands for someone's day on their line: their leave over an office closure
- * inside it (whatever either's status), so a line keeps its leave's look across a closed day;
- * then the surest (approved over planned over idea).
+ * The block that stands for someone's day: their leave over an office closure inside it
+ * (whatever either's status), so the day reads as that leave across a closed day; then the
+ * surest (approved over planned over idea).
  */
-function lineBlock(doc: PlanDoc, blocks: readonly Block[]): Block | undefined {
+function dayBlock(doc: PlanDoc, blocks: readonly Block[]): Block | undefined {
   const leave = (b: Block) => (doc.leaveTypes[b.typeId]?.key === 'closed' ? 0 : 1);
   const better = (a: Block, b: Block) => leave(a) - leave(b) || STATUS_RANK[a.status] - STATUS_RANK[b.status];
   let best: Block | undefined;
@@ -90,13 +127,13 @@ function lineBlock(doc: PlanDoc, blocks: readonly Block[]): Block | undefined {
   return best;
 }
 
-/** A person's leave on each day of `from`–`to`, for their line in the overlay. */
+/** A person's leave on each day of `from`–`to`, for the overlay of the people I follow. */
 export function leaveDays(doc: PlanDoc, personId: string, from: ISODate, to: ISODate): Map<ISODate, LeaveDay> {
   const out = new Map<ISODate, LeaveDay>();
   for (const day of days(doc, personId, from, to).values()) {
-    const block = lineBlock(doc, day.blocks);
+    const block = dayBlock(doc, day.blocks);
     if (!block) continue;
-    out.set(day.date, { block, status: block.status, start: block.start === day.date, end: block.end === day.date });
+    out.set(day.date, { block, status: block.status });
   }
   return out;
 }

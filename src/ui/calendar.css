@@ -37,6 +37,11 @@
   grid-template-columns: 2rem repeat(7, minmax(2.6rem, 1fr));
 }
 
+/* The people I follow, as switches (PeopleChips), right above the days. */
+.cal-toolbar {
+  padding: 0 0 0.5rem;
+}
+
 .cal-head {
   position: sticky;
   /* Right under the header while it shows, at the top while it's hidden (app.css). */
@@ -67,7 +72,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-top: 2px dashed var(--month-line);
+  border-top: 1px solid var(--month-line);
   font-size: 0.8rem;
   font-weight: 650;
   white-space: nowrap;
@@ -176,9 +181,9 @@
   pointer-events: none;
 }
 
-/* Keyboard focus: an outline painted over everything in the day (lines, outlines, the
-   together mark), with a ring of the page colour inside it, so it shows on any fill, even
-   where the focus colour is the leave colour. */
+/* Keyboard focus: an outline painted over everything in the day (outlines, people's marks),
+   with a ring of the page colour inside it, so it shows on any fill, even where the focus
+   colour is the leave colour. */
 .day:focus-visible {
   z-index: 3;
   outline: 2px solid var(--focus);
@@ -186,10 +191,9 @@
   box-shadow: inset 0 0 0 4px var(--surface);
 }
 
-/* Stepped month separator (CAL-3): long neutral dashes with gaps of the page colour, so it
-   never reads as an idea's short dashes and shows on any fill. Its own layer above the
-   outlines (a block's edge never hides it), and outside the day's inside, so outlines keep
-   their place on every day. */
+/* Stepped month separator (CAL-3): a thin solid line in the month colour, thinner than any
+   outline, so it never reads as a block's edge. Its own layer above the outlines (a block's
+   edge never hides it), and outside the day's inside, so outlines keep their place on every day. */
 .month-edge {
   position: absolute;
   z-index: 2;
@@ -200,14 +204,14 @@
 
 .month-edge.top {
   right: 0;
-  height: 2px;
-  background: repeating-linear-gradient(to right, var(--month-line) 0 10px, var(--surface) 10px 15px);
+  height: 1px;
+  background: var(--month-line);
 }
 
 .month-edge.left {
   bottom: 0;
-  width: 2px;
-  background: repeating-linear-gradient(to bottom, var(--month-line) 0 10px, var(--surface) 10px 15px);
+  width: 1px;
+  background: var(--month-line);
 }
 
 /* Block outlines: one layer per block, edges only where the block ends (CAL-6). Nested
@@ -227,13 +231,10 @@
   pointer-events: none;
 }
 
+/* Ideas dashed; planned and approved share one solid outline, told apart by the fill and
+   the approved day's bold number (CAL-6). */
 .outline.st-idea {
   border-style: dashed;
-}
-
-/* Approved: a thicker outline, so it differs from planned by more than colour (CAL-6). */
-.outline.st-approved {
-  --w: 3px;
 }
 
 .outline.e-t {
@@ -311,15 +312,16 @@
   bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
 }
 
-/* ---- Other people (PPL-4): one line each under the number, in a fixed place; the same
-   status language as the outlines: dashed = idea, thin = planned, thick = approved.
-   Neutral ink, so the accent stays mine. Borders, so they survive forced colours. ---- */
-.day.with-lines {
-  align-items: flex-start;
-  padding-top: 3px;
+/* ---- Other people (PPL-4): under the number, one mark per person off that day (planned or
+   approved), in a row centred whatever its count. The row is there on every day, empty or not,
+   so the number never moves. Shape tells people apart and colour helps (PersonMark); a ring
+   of the page colour keeps each mark clear of any fill. ---- */
+.day.with-people {
+  flex-direction: column;
+  gap: 3px;
 }
 
-.day.with-lines.base-holiday::before {
+.day.with-people.base-holiday::before {
   top: 5px;
   right: 6px;
   bottom: auto;
@@ -327,77 +329,104 @@
   margin: 0;
 }
 
-/* One slot per person, the same on every day, with or without a line in it: line 1 on top.
-   Tighter with three or four, so the lines stay clear of the day's number. */
-.lines {
-  --pitch: 5px;
-  position: absolute;
+.marks {
+  --mark: 9px;
+  position: relative;
   z-index: 1;
-  left: 0;
-  right: 0;
-  bottom: 4px;
-  height: calc(var(--n) * var(--pitch));
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  min-height: var(--mark);
   pointer-events: none;
 }
 
-.lines.dense {
-  --pitch: 4px;
-  bottom: 3px;
+.mark {
+  width: var(--mark, 9px);
+  height: var(--mark, 9px);
+  flex: none;
+  overflow: visible;
 }
 
-/* The ink of the day's number: neutral on most days, the number's own colour on the approved
-   fill, where a neutral line would barely show. */
-.line {
-  --ink: color-mix(in srgb, var(--fg) 80%, transparent);
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc((var(--n) - 1 - var(--k)) * var(--pitch));
-  height: 0;
+.mark > * {
+  fill: var(--mark-color);
+  stroke: var(--surface);
+  stroke-width: 1.5px;
+  paint-order: stroke;
 }
 
-.day.fill-approved .line {
-  --ink: var(--leave-fg);
+.mark-0 {
+  --mark-color: var(--mark-0);
 }
 
-.line.st-idea {
-  border-top: 2px dashed var(--ink);
+.mark-1 {
+  --mark-color: var(--mark-1);
 }
 
-.line.st-planned {
-  border-top: 2px solid var(--ink);
+.mark-2 {
+  --mark-color: var(--mark-2);
 }
 
-.line.st-approved {
-  border-top: 3px solid var(--ink);
+.mark-3 {
+  --mark-color: var(--mark-3);
 }
 
-.line.start {
-  left: 4px;
+/* Phones: four marks fit in a day with room to spare at its edges; the narrowest a step smaller. */
+@media (max-width: 700px) {
+  .marks {
+    --mark: 8px;
+    gap: 2px;
+  }
 }
 
-.line.end {
-  right: 4px;
+@media (max-width: 360px) {
+  .marks {
+    --mark: 7px;
+    gap: 2px;
+  }
 }
 
-/* Everyone shown and I off together: a double line along the top of those days (a shape no
-   outline has), thicker when all of it is approved. Neutral ink with an edge of the page
-   colour, above the outlines (it would hide under a block's top edge). */
-.together {
-  position: absolute;
-  z-index: 2;
-  top: 2px;
-  left: 0;
-  right: 0;
-  border-top: 5px double var(--fg);
-  box-shadow:
-    0 1px 0 var(--surface),
-    0 -1px 0 var(--surface);
-  pointer-events: none;
+/* The switches: one per person, the row scrolling sideways when they don't all fit. */
+.people-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
-.together.st-planned {
-  border-top-width: 3px;
+.people-chips-label {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 11rem;
+  border-radius: 999px;
+}
+
+.chip .mark {
+  --mark: 10px;
+}
+
+.chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--fg);
+  font-weight: 650;
+}
+
+.chip[aria-pressed='false'] {
+  color: var(--muted);
+  background: transparent;
 }
 
 /* Windows High Contrast and other forced colours replace every fill with the system background,
@@ -433,7 +462,7 @@
     forced-color-adjust: none;
     background-color: GrayText;
   }
-  /* Gradients are dropped: month separators are dotted lines in the text colour (ideas are dashed, people grey). */
+  /* Backgrounds are dropped: month separators are dotted lines in the text colour (ideas are dashed). */
   .month-edge.top {
     background: none;
     border-top: 2px dotted CanvasText;
@@ -442,29 +471,32 @@
     background: none;
     border-left: 2px dotted CanvasText;
   }
-  /* One system colour per kind of line: outlines in the text colour, people in grey, the
-     together mark in the highlight; on approved days (the highlight) the highlight's text colour. */
+  /* Outlines and people's marks in the text colour (marks keep their shapes, ringed in the
+     background colour); on approved days (the highlight) the highlight's text colour. */
   .outline,
-  .line,
-  .together {
+  .mark {
     forced-color-adjust: none;
   }
   .outline {
     border-color: CanvasText;
   }
-  .line {
-    --ink: GrayText;
-    box-shadow: none;
+  .mark {
+    --mark-color: CanvasText;
   }
-  .together {
-    border-top-color: Highlight;
-    box-shadow: none;
+  .mark > * {
+    stroke: Canvas;
   }
-  .fill-approved .outline,
-  .fill-approved .line,
-  .fill-approved .together {
-    --ink: HighlightText;
+  .fill-approved .outline {
     border-color: HighlightText;
+  }
+  .fill-approved .mark {
+    --mark-color: HighlightText;
+  }
+  .fill-approved .mark > * {
+    stroke: Highlight;
+  }
+  .chip[aria-pressed='true'] {
+    border-color: Highlight;
   }
   .day:focus-visible {
     outline-color: Highlight;

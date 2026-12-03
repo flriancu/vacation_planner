@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextStamp } from '../../src/domain/clock';
 import { updateRecord } from '../../src/domain/edit';
-import { followed, leaveDays, movedOrder, offTogether, ownPerson } from '../../src/domain/people';
+import { assignMarks, drawnFollows, followed, leaveDays, markChanges, movedOrder, offTogether, ownPerson } from '../../src/domain/people';
 import type { PlanDoc } from '../../src/domain/schema';
 import { DocBuilder } from '../fixtures/builder';
 
@@ -16,11 +16,11 @@ function family() {
 }
 
 describe('the overlay of the people I follow (PPL-4)', () => {
-  it("gives each day of someone's leave, and where their line starts and ends", () => {
+  it("gives each day of someone's leave, and how sure it is", () => {
     const { ana } = family();
     const days = leaveDays(ana.doc, ana.personId, '2027-08-01', '2027-08-31');
-    expect(days.get('2027-08-12')).toMatchObject({ status: 'approved', start: true, end: false });
-    expect(days.get('2027-08-20')).toMatchObject({ status: 'approved', start: false, end: true });
+    expect(days.get('2027-08-12')!.status).toBe('approved');
+    expect(days.get('2027-08-20')!.status).toBe('approved');
     expect(days.get('2027-08-24')!.status).toBe('idea');
     expect(days.has('2027-08-11')).toBe(false);
     expect(ownPerson(ana.doc)).toBe(ana.personId);
@@ -107,7 +107,7 @@ describe('the plans I follow, after merges and copies (PPL-3)', () => {
   });
 });
 
-describe("what a followed person's line says (PPL-4)", () => {
+describe("what a followed person's day says (PPL-4)", () => {
   it('keeps one look across an office closure inside their approved leave', () => {
     const ana = new DocBuilder();
     ana.block('annual', '2027-03-08', '2027-03-12', 'approved');
@@ -180,8 +180,8 @@ describe('places in the list, after re-verification (PPL-4)', () => {
   });
 });
 
-describe('lines and "everyone off" with closures, after re-verification (PPL-4)', () => {
-  it("keeps a person's line in their leave's look across an approved closure", () => {
+describe('leave and "everyone off" with closures, after re-verification (PPL-4)', () => {
+  it("keeps a person's day as their leave across an approved closure", () => {
     const ana = new DocBuilder();
     ana.block('annual', '2027-03-08', '2027-03-12', 'planned');
     ana.block('closed', '2027-03-10', '2027-03-10', 'approved');
@@ -200,5 +200,65 @@ describe('lines and "everyone off" with closures, after re-verification (PPL-4)'
       { doc: ana.doc, personId: ana.personId },
     ];
     expect(offTogether(plans, '2027-03-01', '2027-03-31').get('2027-03-10')).toBe('approved');
+  });
+});
+
+/** A change to the plans I follow, with the marks it stores, as the app makes it. */
+function withMarks(doc: PlanDoc, change: (d: PlanDoc) => PlanDoc) {
+  const next = change(doc);
+  let out = next;
+  for (const [id, mark] of markChanges(drawnFollows(followed(doc)), drawnFollows(followed(next))))
+    out = updateRecord(out, 'following', id, { mark }, nextStamp(out));
+  return out;
+}
+const marksOf = (doc: PlanDoc) => {
+  const drawn = drawnFollows(followed(doc));
+  const marks = assignMarks(drawn);
+  return drawn.map((f) => `${f.label}${marks.get(f.id)}`).join(' ');
+};
+const hide = (id: string, hidden: boolean) => (d: PlanDoc) =>
+  updateRecord(d, 'following', id, { hidden: hidden || undefined }, nextStamp(d));
+
+describe("each person's mark (PPL-4)", () => {
+  it('gives plans followed before marks existed one each, in order', () => {
+    const { me } = unplaced(3);
+    expect(marksOf(me.doc)).toBe('A0 B1 C2');
+  });
+
+  it("never changes anyone else's mark when someone is hidden, shown again or moved", () => {
+    const { me, ids } = unplaced(4);
+    let doc = withMarks(me.doc, hide(ids[0]!, true));
+    expect(marksOf(doc)).toBe('B1 C2 D3');
+    doc = withMarks(doc, (d) => move(d, ids[3]!, -1));
+    expect(marksOf(doc)).toBe('B1 D3 C2');
+    doc = withMarks(doc, hide(ids[0]!, false));
+    expect(marksOf(doc)).toBe('A0 B1 D3 C2');
+  });
+
+  it('gives someone newly drawn the lowest free mark, and keeps the others when the hidden one returns', () => {
+    const { me, ids } = unplaced(5); // E doesn't fit: four are drawn
+    expect(marksOf(me.doc)).toBe('A0 B1 C2 D3');
+    let doc = withMarks(me.doc, hide(ids[1]!, true));
+    expect(marksOf(doc)).toBe('A0 C2 D3 E1');
+    doc = withMarks(doc, hide(ids[1]!, false));
+    // B is back and E no longer fits: everyone drawn before keeps their mark, B takes the free one.
+    expect(marksOf(doc)).toBe('A0 B1 C2 D3');
+  });
+
+  it('stores a mark for a plan as soon as I follow it', () => {
+    const { me } = unplaced(2);
+    const doc = withMarks(me.doc, () => {
+      me.add('following', { driveFileId: 'new', label: 'N' });
+      return me.doc;
+    });
+    expect(followed(doc).map((f) => f.mark)).toEqual([0, 1, 2]);
+  });
+
+  it('settles two people with one mark (a merge of two devices) by their place', () => {
+    const me = new DocBuilder();
+    me.add('following', { driveFileId: 'a', label: 'A', order: 1, mark: 2 });
+    me.add('following', { driveFileId: 'b', label: 'B', order: 2, mark: 2 });
+    me.add('following', { driveFileId: 'c', label: 'C', order: 3, mark: 7 }); // not a mark: from a hand edit
+    expect(marksOf(me.doc)).toBe('A2 B0 C1');
   });
 });

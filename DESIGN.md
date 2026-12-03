@@ -45,7 +45,7 @@ src/
     edit.ts          updateRecord / deleteRecord / restoreRecord (deleted markers)
     clock.ts         nextStamp: an edit's updatedAt, never below one already in the document (§4.3)
     absorb.ts        another version of my plan, even one with other ids, into mine (duplicates, this device's copy, the demo)
-    people.ts        followed plans in order, each once, never mine; moving one; a person's leave per day; days everyone is off   (PPL-4)
+    people.ts        followed plans in order, each once, never mine; moving one; marks that stay with each person; a person's leave per day; days everyone is off   (PPL-4)
     blocks.ts        blockStats: a block's cost and the whole break it belongs to (CAL-7)
   storage/
     Storage.ts       interface (§4.1), and what a storage error may say about itself (retryable, needs sign-in)
@@ -65,8 +65,8 @@ src/
   ui/                App, Calendar (+ calendarModel.ts: pure layout helpers), BlockEditor,
                      Legend, useDocument (connects DocumentSync to React and page events),
                      useToday, errors.ts (errors in words), ErrorBoundary, Select (a drop-down
-                     with pictures), usePeople (the people I follow: rows, lines, actions)
-                     + PeoplePanel, ShareDialog, DataDialogs; later: BalancePanel,
+                     with pictures), usePeople (the people I follow: rows, marks, actions)
+                     + PeoplePanel, PeopleChips, PersonMark, ShareDialog, DataDialogs; later: BalancePanel,
                      SuggestionsPanel, PlanDialog, SwapReminders, ImportDialog, SettingsDialog
 tests/
   unit/              Vitest, includes the §7 acceptance cases
@@ -134,7 +134,7 @@ interface Dismissal  extends Meta {                                     // SUG-3
   personId: string; kind: 'suggestion' | 'swap';
   start: ISODate; end: ISODate;               // swap: start = end = the weekend holiday
 }
-interface Follow     extends Meta { driveFileId: string; label: string }
+interface Follow     extends Meta { driveFileId: string; label: string; order?: number; hidden?: boolean; mark?: number }
 ```
 
 - The per-year "counts against annual leave" setting for office-closed days (LT-3) lives in `YearSettings` and takes precedence over the type's `budget` for that year.
@@ -317,11 +317,11 @@ The excused balance uses the same formulas with its quota and no adjustments; it
   - phones use 44 px controls (HIG/M3 touch targets).
 - **Visual encoding (CAL-4, CAL-6, CAL-11)**, checked against research (sources in the commit that introduced it):
   - *Status is ordered* (idea < planned < approved), so it is a **lightness ramp**: faint tint (9 %) → light fill → full accent. Lightness/value is the channel for ordered data (Bertin; Munzner's magnitude channels; ColorBrewer sequential schemes), and "lighter = less certain" was among the most intuitive cues in MacEachren et al. 2012. Hue is used only to separate "my leave" from "off anyway", never for order.
-  - *Line style is the redundant cue*: dashed (idea) / solid (planned) / thick solid (approved). Dashing was the preferred uncertainty cue for lines (Boukhelifa et al. 2012) and gives a non-colour signal (WCAG 1.4.1).
+  - *Line style is the redundant cue*: dashed (idea) / solid (planned and approved, which differ by the fill and the approved day's bold number). Dashing was the preferred uncertainty cue for lines (Boukhelifa et al. 2012) and gives a non-colour signal (WCAG 1.4.1).
   - *No patterns in cells*: high-contrast stripes near 3 cycles/degree cause pattern glare (Monger et al. 2015) and Google Calendar uses stripes for "declined"; a sparse dot pattern was tried next, but it made the day numbers harder to read (user feedback, 2026-10-21). Ideas are a faint tint instead.
   - *Two colours per scheme* (one tint, one accent): well under the 5–7 hues people track reliably (Healey 1996). The leave type lives in words (editor, tooltip).
-  - *Outlines nest by range*: each block has one nesting level for every day it covers (`calendarModel.nestLevels`: earlier start, then longer, takes the lowest level free of overlapping blocks), so the block that encloses another is outermost (leave around an office closure) and partly overlapping blocks keep one closed shape. Each inner outline steps in 3 px (2 px on phones), only on the sides where it has an edge, so lines run on from day to day; a right-angle turn gets its inner corner piece. Office-closed outlines are a darker shade of the "off anyway" fill (`--free-edge`), as leave's are of the leave fill. Month separators are long dashes drawn as a background (they don't shrink the day), so they never read as an idea's short dashes; dotted in forced colours.
-  - *Other people*: one line each in a fixed slot under the number, one neutral ink with an edge of the page colour on every fill. "Everyone shown and I off" is a double line along the top, a shape no outline has. The focus ring is an outline over all of it, with a ring of the page colour inside.
+  - *Outlines nest by range*: each block has one nesting level for every day it covers (`calendarModel.nestLevels`: earlier start, then longer, takes the lowest level free of overlapping blocks), so the block that encloses another is outermost (leave around an office closure) and partly overlapping blocks keep one closed shape. Each inner outline steps in 3 px (2 px on phones), only on the sides where it has an edge, so lines run on from day to day; a right-angle turn gets its inner corner piece. Office-closed outlines are a darker shade of the "off anyway" fill (`--free-edge`), as leave's are of the leave fill. Month separators are a 1 px solid line drawn as a background (they don't shrink the day), thinner than any outline, so they never read as a block's edge; dotted in forced colours.
+  - *Other people*: one mark each (`PersonMark`, an inline SVG) in a row centred under the number, only for planned or approved leave; the row is there on every day, so the number never moves. Shape is the main cue and colour helps (`--mark-0..3` in theme.css, one set per mode): no 3 or 4 colours tested stayed apart for every colour-vision deficiency in both modes, so four shapes carry identity (WCAG 1.4.1). Each mark has a ring of the page colour, so it shows on any fill. Marks are stored per followed plan (`Follow.mark`) and settled by `domain/people.ts` (`assignMarks`, `markChanges`) on every change to the list, so a mark follows the person, never their place. Where the side pane is not beside the calendar (compact and medium widths), `PeopleChips` puts one switch per person right above the days. Forced colours draw the marks in the text colour. The focus ring is an outline over all of it, with a ring of the page colour inside.
   - *Past and out-of-year days mute only the number*: fading the cell would read as "less certain".
   - *Grid and month lines are muted, neutral* (Few: grid "just visible enough"); today is the only filled circle; holidays get a small dot lower in the cell.
   - *Contrast*: a script computes WCAG ratios for every scheme × mode (outlines ≥ 3:1 against plain and "off anyway" cells, numbers ≥ 4.5:1). The planned fill alone is ~1.4:1 by design; its solid outline carries the difference, as 1.4.11 allows.

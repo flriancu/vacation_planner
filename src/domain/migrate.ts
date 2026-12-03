@@ -3,6 +3,7 @@ import { FIRST_YEAR, LAST_YEAR } from './holidays';
 import {
   BUILTIN_TYPES,
   COLLECTION_KEYS,
+  MARK_COUNT,
   put,
   SCHEMA_VERSION,
   STATUS_RANK,
@@ -85,7 +86,11 @@ const VALID: { [K in keyof Collections]: (r: Raw, types: ReadonlySet<string>) =>
   adjustments: (r) => isText(r.personId) && isYear(r.year) && isDay(r.date) && isNumber(r.days) && isText(r.note),
   dismissals: (r) => isText(r.personId) && ['suggestion', 'swap'].includes(r.kind as string) && isRange(r),
   following: (r) =>
-    isText(r.driveFileId) && isText(r.label) && optional(r.order, isNumber) && optional(r.hidden, (v) => typeof v === 'boolean'),
+    isText(r.driveFileId) &&
+    isText(r.label) &&
+    optional(r.order, isNumber) &&
+    optional(r.hidden, (v) => typeof v === 'boolean') &&
+    optional(r.mark, (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < MARK_COUNT),
 };
 
 /**
